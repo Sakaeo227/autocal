@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคำนวณค่าชดเชย (รองรับรายวัน/รายเดือน)</title>
+    <style>
+        :root { --primary: #0f172a; --accent: #3b82f6; --bg: #f8fafc; --success: #059669; }
+        body { font-family: 'Sarabun', sans-serif; background-color: var(--bg); display: flex; justify-content: center; padding: 20px; color: #334155; }
+        .card { background: white; padding: 2.5rem; border-radius: 24px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 100%; max-width: 520px; border: 1px solid #e2e8f0; }
+        h2 { color: var(--primary); text-align: center; margin-bottom: 1.5rem; font-weight: 800; }
+        
+        .type-selector { display: flex; gap: 8px; margin-bottom: 20px; background: #f1f5f9; padding: 4px; border-radius: 12px; }
+        .type-option { flex: 1; text-align: center; }
+        .type-option input { display: none; }
+        .type-option label { display: block; padding: 10px; cursor: pointer; border-radius: 10px; font-size: 0.9rem; font-weight: 600; color: #64748b; transition: 0.3s; }
+        .type-option input:checked + label { background: white; color: var(--accent); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        .input-group { margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; color: #1e293b; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; box-sizing: border-box; font-size: 1rem; }
+        
+        .sub-panel { background: #f1f5f9; padding: 20px; border-radius: 15px; margin-bottom: 1rem; border-left: 5px solid var(--accent); }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        
+        .checkbox-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+        .checkbox-item { font-size: 0.85rem; display: flex; align-items: center; gap: 6px; background: #fff; padding: 6px; border-radius: 8px; border: 1px solid #e2e8f0; cursor: pointer; }
+        .checkbox-item input { width: auto; cursor: pointer; }
+
+        button { width: 100%; padding: 16px; background: var(--accent); color: white; border: none; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; margin-top: 10px; transition: 0.2s; }
+        button:hover { background: #2563eb; transform: translateY(-1px); }
+
+        #resultBox { margin-top: 25px; padding: 20px; border-radius: 18px; background: #f0fdf4; border: 1.5px solid #10b981; display: none; }
+        .res-line { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.95rem; }
+        .total-amount { font-size: 2.2rem; color: var(--success); text-align: center; font-weight: 900; margin-top: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>⚖️ คำนวณเงินชดเชย</h2>
+
+    <div class="type-selector">
+        <div class="type-option">
+            <input type="radio" id="m1" name="mainType" value="severance" checked onclick="switchMainMode()">
+            <label for="m1">ชดเชยตามอายุงาน</label>
+        </div>
+        <div class="type-option">
+            <input type="radio" id="m2" name="mainType" value="notice" onclick="switchMainMode()">
+            <label for="m2">แทนการบอกกล่าวล่วงหน้า</label>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <label>ประเภทค่าจ้าง</label>
+        <select id="empType" onchange="toggleDailyOptions()">
+            <option value="monthly">รายเดือน</option>
+            <option value="daily">รายวัน</option>
+        </select>
+    </div>
+
+    <div class="input-group">
+        <label id="wageLabel">เงินเดือนสุดท้าย (บาท)</label>
+        <input type="number" id="salary" value="12000">
+    </div>
+
+    <div id="severanceSection">
+        <div class="grid-2">
+            <div class="input-group">
+                <label>วันที่เริ่มงาน</label>
+                <input type="date" id="startDate">
+            </div>
+            <div class="input-group">
+                <label>วันทำงานสุดท้าย</label>
+                <input type="date" id="endDate">
+            </div>
+        </div>
+    </div>
+
+    <div id="noticeSection" class="hidden">
+        <div class="sub-panel">
+            <div class="grid-2">
+                <div class="input-group">
+                    <label>จ่ายเงินกี่ครั้ง/เดือน</label>
+                    <select id="payFreq">
+                        <option value="1">1 ครั้ง</option>
+                        <option value="2">2 ครั้ง</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>วันที่เงินออก</label>
+                    <input type="text" id="payDates" value="30" placeholder="เช่น 30">
+                    <div style="display: flex; align-items: center; gap: 5px; margin-top: 8px;">
+                        <input type="checkbox" id="isLastDay" style="width: auto;" onchange="togglePayDateInput()">
+                        <label for="isLastDay" style="margin-bottom: 0; font-weight: normal; font-size: 0.85rem;">ทุกสิ้นเดือน</label>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="dailyOptions" class="hidden">
+                <label>วันหยุดประจำสัปดาห์ (ไม่นับเงิน)</label>
+                <div class="checkbox-group">
+                    <label class="checkbox-item"><input type="checkbox" value="0" class="holiday" checked> อา.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="1" class="holiday"> จ.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="2" class="holiday"> อ.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="3" class="holiday"> พ.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="4" class="holiday"> พฤ.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="5" class="holiday"> ศ.</label>
+                    <label class="checkbox-item"><input type="checkbox" value="6" class="holiday" checked> ส.</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
+                <label>วันที่บอกเลิกจ้าง</label>
+                <input type="date" id="noticeDate">
+            </div>
+            <div class="input-group">
+                <label>วันที่ให้ทำงานเป็นวันสุดท้าย</label>
+                <input type="date" id="lastWorkDate">
+            </div>
+        </div>
+    </div>
+
+    <button onclick="calculate()">คำนวณผลลัพธ์</button>
+
+    <div id="resultBox">
+        <div class="res-line"><span id="resLabel1">มีผลเลิกจ้างตามกฎหมาย:</span> <span id="resVal1" style="font-weight:bold">-</span></div>
+        <div class="res-line"><span id="resLabel2">ระยะเวลาที่ต้องชดเชย:</span> <span id="resVal2" style="font-weight:bold">-</span></div>
+        <hr style="border: 0; border-top: 1px solid #10b981; margin: 15px 0;">
+        <div style="text-align:center; font-size: 0.9rem; color: #64748b;" id="moneyLabel">ยอดเงินที่จะได้รับ</div>
+        <div class="total-amount" id="moneyTxt">0 บาท</div>
+    </div>
+</div>
+
+<script>
+    function togglePayDateInput() {
+        const isChecked = document.getElementById('isLastDay').checked;
+        const input = document.getElementById('payDates');
+        if (isChecked) {
+            input.disabled = true;
+            input.value = "สิ้นเดือน";
+            input.style.backgroundColor = "#f1f5f9";
+        } else {
+            input.disabled = false;
+            input.value = "30";
+            input.style.backgroundColor = "#fff";
+        }
+    }
+
+    function resetTime(date) {
+        let d = new Date(date);
+        d.setHours(0, 0, 0, 0);
+        return d;
+    }
+
+    function getSafeDate(elementId) {
+        const val = document.getElementById(elementId).value;
+        if (!val) return null;
+        let d = new Date(val);
+        if (d.getFullYear() > 2400) d.setFullYear(d.getFullYear() - 543);
+        return resetTime(d);
+    }
+
+    function switchMainMode() {
+        const mode = document.querySelector('input[name="mainType"]:checked').value;
+        document.getElementById('severanceSection').classList.toggle('hidden', mode !== 'severance');
+        document.getElementById('noticeSection').classList.toggle('hidden', mode !== 'notice');
+        document.getElementById('resultBox').style.display = 'none';
+        
+        // รีเซ็ตการแสดงผลหัวข้อ
+        if (mode === 'severance') {
+            document.getElementById('resLabel1').innerText = "สรุปอายุงาน:";
+            document.getElementById('resLabel2').innerText = "สิทธิชดเชย:";
+            document.getElementById('moneyLabel').innerText = "ค่าชดเชยตามอายุงานที่จะได้รับ";
+        } else {
+            document.getElementById('resLabel1').innerText = "มีผลเลิกจ้างตามกฎหมาย:";
+            document.getElementById('resLabel2').innerText = "ระยะเวลาที่ต้องชดเชย:";
+            document.getElementById('moneyLabel').innerText = "ค่าบอกกล่าวล่วงหน้าที่จะได้รับ";
+        }
+    }
+
+    function toggleDailyOptions() {
+        const type = document.getElementById('empType').value;
+        const mode = document.querySelector('input[name="mainType"]:checked').value;
+        
+        // แสดงตัวเลือกวันหยุดเฉพาะเมื่อเลือก 'รายวัน' และอยู่ในโหมด 'บอกกล่าวล่วงหน้า'
+        document.getElementById('dailyOptions').classList.toggle('hidden', !(type === 'daily' && mode === 'notice'));
+        document.getElementById('wageLabel').innerText = (type === 'monthly') ? "เงินเดือนสุดท้าย (บาท)" : "ค่าจ้างรายวัน (บาท)";
+    }
+
+    function formatThaiDate(date) {
+        return date.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+
+    function calculate() {
+        const mode = document.querySelector('input[name="mainType"]:checked').value;
+        const salary = parseFloat(document.getElementById('salary').value);
+        if (!salary) return alert("กรุณากรอกจำนวนเงิน");
+
+        if (mode === 'severance') {
+            calcSeverance(salary);
+        } else {
+            calcNoticePay(salary);
+        }
+    }
+
+    function calcNoticePay(salary) {
+        const empType = document.getElementById('empType').value;
+        const noticeDate = getSafeDate('noticeDate');
+        const lastWorkDate = getSafeDate('lastWorkDate');
+        const isLastDay = document.getElementById('isLastDay').checked;
+        const payDatesStr = document.getElementById('payDates').value;
+
+        if (!noticeDate || !lastWorkDate || (!isLastDay && !payDatesStr)) return alert("กรุณาระบุข้อมูลให้ครบถ้วน");
+
+        const payDays = isLastDay ? [] : payDatesStr.split(',').map(d => parseInt(d.trim())).sort((a,b) => a-b);
+        
+        let thisPayCycle = findThisPayCycle(noticeDate, payDays, isLastDay);
+        let legalEffectiveDate = getFollowingPayDate(thisPayCycle, payDays, isLastDay);
+
+        let totalPay = 0;
+        let countUnits = 0;
+        let cursor = new Date(lastWorkDate);
+
+        if (empType === 'monthly') {
+            while (cursor < legalEffectiveDate) {
+                cursor.setDate(cursor.getDate() + 1);
+                countUnits++;
+            }
+            totalPay = (salary / 30) * countUnits;
+        } else {
+            const holidays = Array.from(document.querySelectorAll('.holiday:checked')).map(i => parseInt(i.value));
+            while (cursor < legalEffectiveDate) {
+                cursor.setDate(cursor.getDate() + 1);
+                if (!holidays.includes(cursor.getDay())) {
+                    countUnits++;
+                }
+            }
+            totalPay = salary * countUnits;
+        }
+
+        document.getElementById('resultBox').style.display = 'block';
+        document.getElementById('resVal1').innerText = formatThaiDate(legalEffectiveDate);
+        document.getElementById('resVal2').innerText = `${countUnits} วัน`;
+        document.getElementById('moneyTxt').innerText = totalPay.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) + " บาท";
+    }
+
+    function calcSeverance(salary) {
+        const empType = document.getElementById('empType').value;
+        const start = getSafeDate('startDate');
+        const end = getSafeDate('endDate');
+        
+        if (!start || !end) return alert("ระบุวันที่ให้ครบถ้วน");
+        if (end < start) return alert("วันทำงานสุดท้ายต้องไม่น้อยกว่าวันเริ่มงาน");
+
+        let diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+        let daysToPay = 0;
+
+        if (diff >= 7300) daysToPay = 400;      // 20 ปีขึ้นไป
+        else if (diff >= 3650) daysToPay = 300; // 10 ปี
+        else if (diff >= 2190) daysToPay = 240; // 6 ปี
+        else if (diff >= 1095) daysToPay = 180; // 3 ปี
+        else if (diff >= 365) daysToPay = 90;   // 1 ปี
+        else if (diff >= 120) daysToPay = 30;   // 120 วัน
+
+        let total = 0;
+        if (empType === 'monthly') {
+            total = (salary / 30) * daysToPay;
+        } else {
+            total = salary * daysToPay;
+        }
+
+        document.getElementById('resultBox').style.display = 'block';
+        document.getElementById('resVal1').innerText = "รวม " + (diff/365).toFixed(1) + " ปี (" + diff + " วัน)";
+        document.getElementById('resVal2').innerText = `จ่ายชดเชย ${daysToPay} วัน`;
+        document.getElementById('moneyTxt').innerText = total.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0}) + " บาท";
+    }
+
+    function getClampedDate(year, month, day) {
+        const maxDays = new Date(year, month + 1, 0).getDate();
+        const actualDay = Math.min(day, maxDays);
+        return resetTime(new Date(year, month, actualDay));
+    }
+
+    function findThisPayCycle(noticeDate, payDays, isLastDay) {
+        let year = noticeDate.getFullYear();
+        let month = noticeDate.getMonth();
+        if (isLastDay) {
+            let target = resetTime(new Date(year, month + 1, 0));
+            if (target.getTime() >= noticeDate.getTime()) return target;
+            return resetTime(new Date(year, month + 2, 0));
+        } else {
+            for (let day of payDays) {
+                let target = getClampedDate(year, month, day);
+                if (target.getTime() >= noticeDate.getTime()) return target;
+            }
+            return getClampedDate(year, month + 1, payDays[0]);
+        }
+    }
+
+    function getFollowingPayDate(currentPayDate, payDays, isLastDay) {
+        let year = currentPayDate.getFullYear();
+        let month = currentPayDate.getMonth();
+        if (isLastDay) {
+            return resetTime(new Date(year, month + 2, 0));
+        } else {
+            let day = currentPayDate.getDate();
+            let idx = payDays.indexOf(day);
+            if (idx !== -1 && idx < payDays.length - 1) {
+                return getClampedDate(year, month, payDays[idx + 1]);
+            } else {
+                return getClampedDate(year, month + 1, payDays[0]);
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
